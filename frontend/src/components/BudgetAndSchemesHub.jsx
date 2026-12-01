@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { fetchBudgetAnalysis, fetchSchemes } from "../api";
+import { fetchBudgetAnalysis, fetchEligibleSchemes } from "../api";
 
 export default function BudgetAndSchemesHub({ student, profile }) {
   const [includeHostel, setIncludeHostel] = useState(false);
   const [budgetData, setBudgetData] = useState(null);
-  const [schemes, setSchemes] = useState([]);
+  const [eligibilityData, setEligibilityData] = useState(null);
   const [stateFilter, setStateFilter] = useState(profile?.homeState || "ALL");
+  const [onlyEligible, setOnlyEligible] = useState(false);
 
   useEffect(() => {
     if (!student?.id) return;
@@ -13,8 +14,24 @@ export default function BudgetAndSchemesHub({ student, profile }) {
   }, [student?.id, includeHostel, profile]);
 
   useEffect(() => {
-    fetchSchemes(stateFilter).then(setSchemes).catch(() => {});
-  }, [stateFilter]);
+    if (!student?.id) return;
+    fetchEligibleSchemes(student.id, stateFilter).then(setEligibilityData).catch(() => {});
+  }, [student?.id, stateFilter, profile]);
+
+  const results = eligibilityData?.results || [];
+  const displayedSchemes = onlyEligible
+    ? results.filter((r) => r.eligibilityStatus === "ELIGIBLE")
+    : results;
+
+  const badgeForStatus = (status) => {
+    if (status === "ELIGIBLE") {
+      return { bg: "#dcfce7", color: "#166534", border: "#86efac", label: "✓ ELIGIBLE" };
+    }
+    if (status === "CHECK_DOCS") {
+      return { bg: "#fef3c7", color: "#92400e", border: "#fcd34d", label: "⚠ CHECK INCOME / CATEGORY" };
+    }
+    return { bg: "#f1f5f9", color: "#475569", border: "#cbd5e1", label: "✕ NOT ELIGIBLE" };
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -24,7 +41,14 @@ export default function BudgetAndSchemesHub({ student, profile }) {
           <div>
             <h3 style={{ margin: 0, color: "#0f172a" }}>Financial Planning & Total Cost vs. Budget Analysis</h3>
             <p style={{ margin: "4px 0 0", fontSize: 13, color: "#64748b" }}>
-              Your Saved Annual Budget: <strong>₹{(budgetData?.studentAnnualBudgetInr || 50000).toLocaleString("en-IN")} / year</strong>
+              Out-of-Pocket Budget: <strong>₹{(budgetData?.studentAnnualBudgetInr || 50000).toLocaleString("en-IN")}/yr</strong>
+              {" • "}
+              Annual Family Income:{" "}
+              <strong>
+                {budgetData?.studentAnnualFamilyIncomeInr != null
+                  ? `₹${Number(budgetData.studentAnnualFamilyIncomeInr).toLocaleString("en-IN")}/yr`
+                  : "Not set (set in Step 4)"}
+              </strong>
             </p>
           </div>
           <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
@@ -43,7 +67,7 @@ export default function BudgetAndSchemesHub({ student, profile }) {
                 <th style={thStyle}>Hostel/Food (₹)</th>
                 <th style={thStyle}>Books/Exam (₹)</th>
                 <th style={thStyle}>Total Annual Cost</th>
-                <th style={thStyle}>Budget Status & Guidance</th>
+                <th style={thStyle}>Budget Status & Scholarship Guidance</th>
               </tr>
             </thead>
             <tbody>
@@ -71,48 +95,85 @@ export default function BudgetAndSchemesHub({ student, profile }) {
         </div>
       </div>
 
-      {/* Government Schemes & Scholarships */}
+      {/* Personalized Government Schemes & Scholarships */}
       <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div>
-            <h3 style={{ margin: 0, color: "#0f172a" }}>Verified Government Schemes & Scholarships</h3>
+            <h3 style={{ margin: 0, color: "#0f172a" }}>Personalized Government Schemes & Scholarship Matcher</h3>
             <p style={{ margin: "4px 0 0", fontSize: 13, color: "#64748b" }}>
-              Official Central & State schemes with source portals and verification dates. Always verify active deadlines on the official portal.
+              Matched against your Home State, Annual Family Income, and Category.{" "}
+              {eligibilityData && (
+                <strong style={{ color: "#166534" }}>
+                  ({eligibilityData.eligibleCount} Eligible • {eligibilityData.checkDocsCount} Need Income/Category Check)
+                </strong>
+              )}
             </p>
           </div>
-          <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}
-            style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1" }}>
-            <option value="ALL">All India + State Schemes</option>
-            <option value="Telangana">Telangana + Central</option>
-          </select>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <input type="checkbox" checked={onlyEligible} onChange={(e) => setOnlyEligible(e.target.checked)} />
+              Show Eligible Only
+            </label>
+            <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}
+              style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1" }}>
+              <option value="ALL">All India + State Schemes</option>
+              <option value="Telangana">Telangana + Central</option>
+            </select>
+          </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 16 }}>
-          {schemes.map((s) => (
-            <div key={s.id} style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 16, background: "#f8fafc" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, background: s.level === "CENTRAL" ? "#e0e7ff" : "#dcfce7", color: s.level === "CENTRAL" ? "#3730a3" : "#166534", padding: "3px 8px", borderRadius: 999 }}>
-                  {s.level} • {s.applicableState}
-                </span>
-                <span style={{ fontSize: 11, color: "#475569" }}>Verified: {s.lastVerifiedDate}</span>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(330px, 1fr))", gap: 16, marginTop: 16 }}>
+          {displayedSchemes.map((item) => {
+            const s = item.scheme;
+            const badge = badgeForStatus(item.eligibilityStatus);
+            return (
+              <div
+                key={s.id}
+                style={{
+                  border: item.eligibilityStatus === "ELIGIBLE" ? "2px solid #86efac" : "1px solid #cbd5e1",
+                  borderRadius: 10,
+                  padding: 16,
+                  background: item.eligibilityStatus === "ELIGIBLE" ? "#f0fdf4" : "#f8fafc",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, background: s.level === "CENTRAL" ? "#e0e7ff" : "#dcfce7", color: s.level === "CENTRAL" ? "#3730a3" : "#166534", padding: "3px 8px", borderRadius: 999 }}>
+                    {s.level} • {s.applicableState}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 800, background: badge.bg, color: badge.color, border: `1px solid ${badge.border}`, padding: "3px 9px", borderRadius: 999 }}>
+                    {badge.label}
+                  </span>
+                </div>
+
+                <h4 style={{ margin: "10px 0 4px", color: "#0f172a" }}>{s.name}</h4>
+                <div style={{ fontSize: 12, color: "#64748b", marginBottom: 8 }}>{s.department}</div>
+
+                {/* Personalized Eligibility Verdict Box */}
+                <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "8px 10px", marginBottom: 10, fontSize: 12 }}>
+                  {(item.eligibilityReasons || []).map((reason, idx) => (
+                    <div key={idx} style={{ color: "#1e293b", marginBottom: idx < item.eligibilityReasons.length - 1 ? 3 : 0 }}>
+                      • {reason}
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ fontSize: 13, color: "#334155", display: "flex", flexDirection: "column", gap: 5 }}>
+                  <div><strong>Benefit:</strong> {s.financialBenefit}</div>
+                  <div><strong>Eligibility:</strong> {s.eligibilityRequirements}</div>
+                  <div><strong>Documents:</strong> {s.documentsRequired}</div>
+                  <div><strong>How to Apply:</strong> {s.applicationProcedure}</div>
+                  <div><strong>Deadline:</strong> {s.deadlineInfo}</div>
+                </div>
+                <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <a href={s.officialWebsite} target="_blank" rel="noreferrer"
+                    style={{ display: "inline-block", padding: "6px 12px", borderRadius: 6, background: "#2563eb", color: "#fff", textDecoration: "none", fontSize: 12, fontWeight: 600 }}>
+                    Official Portal ↗
+                  </a>
+                  <span style={{ fontSize: 11, color: "#64748b" }}>Verified: {s.lastVerifiedDate}</span>
+                </div>
               </div>
-              <h4 style={{ margin: "10px 0 4px", color: "#0f172a" }}>{s.name}</h4>
-              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 8 }}>{s.department}</div>
-              <div style={{ fontSize: 13, color: "#334155", display: "flex", flexDirection: "column", gap: 5 }}>
-                <div><strong>Benefit:</strong> {s.financialBenefit}</div>
-                <div><strong>Eligibility:</strong> {s.eligibilityRequirements}</div>
-                <div><strong>Documents:</strong> {s.documentsRequired}</div>
-                <div><strong>How to Apply:</strong> {s.applicationProcedure}</div>
-                <div><strong>Deadline:</strong> {s.deadlineInfo}</div>
-              </div>
-              <div style={{ marginTop: 12 }}>
-                <a href={s.officialWebsite} target="_blank" rel="noreferrer"
-                  style={{ display: "inline-block", padding: "6px 12px", borderRadius: 6, background: "#2563eb", color: "#fff", textDecoration: "none", fontSize: 12, fontWeight: 600 }}>
-                  Official Portal ↗
-                </a>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

@@ -62,6 +62,109 @@ public class NavigatorController {
                 .collect(Collectors.toList());
     }
 
+    @GetMapping("/eligible-schemes/{studentId}")
+    public ResponseEntity<Map<String, Object>> getEligibleSchemesForStudent(
+            @PathVariable Long studentId,
+            @RequestParam(required = false) String state) {
+        ownershipGuard.verifyStudentAccess(studentId);
+        StudentProfile profile = profileRepository.findByStudentId(studentId).orElse(new StudentProfile());
+
+        String effectiveState = (state != null && !state.isBlank()) ? state : profile.getHomeState();
+        Integer familyIncome = profile.getAnnualFamilyIncomeInr();
+        String category = profile.getSocialCategory();
+        String qualification = profile.getCurrentQualification();
+
+        List<Map<String, Object>> evaluated = new ArrayList<>();
+        int eligibleCount = 0;
+        int checkDocsCount = 0;
+
+        for (GovernmentScheme s : schemeRepository.findAll()) {
+            // Filter by state if a specific state is requested
+            if (effectiveState != null && !effectiveState.isBlank() && !"ALL".equalsIgnoreCase(effectiveState)) {
+                boolean matchesState = "ALL".equalsIgnoreCase(s.getApplicableState())
+                        || (s.getApplicableState() != null && s.getApplicableState().toLowerCase().contains(effectiveState.toLowerCase()));
+                if (!matchesState) {
+                    continue;
+                }
+            }
+
+            String status = "ELIGIBLE";
+            List<String> reasons = new ArrayList<>();
+
+            // 1. Income ceiling check
+            if (s.getMaxFamilyIncomeInr() != null && s.getMaxFamilyIncomeInr() > 0) {
+                if (familyIncome == null) {
+                    status = "CHECK_DOCS";
+                    reasons.add("Income limit ₹" + String.format("%,d", s.getMaxFamilyIncomeInr())
+                            + "/yr — enter your Annual Family Income in Step 4 to confirm.");
+                } else if (familyIncome <= s.getMaxFamilyIncomeInr()) {
+                    reasons.add("Family income ₹" + String.format("%,d", familyIncome)
+                            + "/yr is within the ₹" + String.format("%,d", s.getMaxFamilyIncomeInr()) + "/yr ceiling.");
+                } else {
+                    status = "NOT_ELIGIBLE";
+                    reasons.add("Family income ₹" + String.format("%,d", familyIncome)
+                            + "/yr exceeds the ₹" + String.format("%,d", s.getMaxFamilyIncomeInr()) + "/yr limit.");
+                }
+            } else {
+                reasons.add("No fixed family income cap specified.");
+            }
+
+            // 2. Social category hint check
+            String reqLower = (s.getEligibilityRequirements() != null ? s.getEligibilityRequirements() : "").toLowerCase();
+            boolean restrictsCategory = reqLower.contains("sc/st") || reqLower.contains("sc / st")
+                    || reqLower.contains("bc/ebc") || reqLower.contains("obc")
+                    || reqLower.contains("minority") || reqLower.contains("ews");
+
+            if (!"NOT_ELIGIBLE".equals(status) && restrictsCategory) {
+                if (category == null || category.isBlank()) {
+                    status = "CHECK_DOCS";
+                    reasons.add("Category-specific scheme — select your Social Category in Step 4 to verify.");
+                } else {
+                    String catLower = category.toLowerCase();
+                    boolean catMatch = (catLower.contains("sc") && reqLower.contains("sc"))
+                            || (catLower.contains("st") && reqLower.contains("st"))
+                            || ((catLower.contains("obc") || catLower.contains("bc")) && (reqLower.contains("bc") || reqLower.contains("obc")))
+                            || (catLower.contains("minority") && reqLower.contains("minority"))
+                            || (catLower.contains("ews") && (reqLower.contains("ews") || reqLower.contains("ebc")));
+                    if (catMatch) {
+                        reasons.add("Matches your selected category (" + category + ").");
+                    } else {
+                        status = "NOT_ELIGIBLE";
+                        reasons.add("Targeted toward specific reserved/minority categories (" + s.getTargetAudience() + ").");
+                    }
+                }
+            }
+
+            // 3. Stage alignment note
+            if (qualification != null && !qualification.isBlank() && s.getTargetAudience() != null) {
+                reasons.add("Target stage: " + s.getTargetAudience() + ".");
+            }
+
+            if ("ELIGIBLE".equals(status)) eligibleCount++;
+            if ("CHECK_DOCS".equals(status)) checkDocsCount++;
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("scheme", s);
+            item.put("eligibilityStatus", status);
+            item.put("eligibilityReasons", reasons);
+            evaluated.add(item);
+        }
+
+        // Sort: ELIGIBLE first, then CHECK_DOCS, then NOT_ELIGIBLE
+        Map<String, Integer> order = Map.of("ELIGIBLE", 0, "CHECK_DOCS", 1, "NOT_ELIGIBLE", 2);
+        evaluated.sort(Comparator.comparingInt(m -> order.getOrDefault((String) m.get("eligibilityStatus"), 3)));
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("studentFamilyIncomeInr", familyIncome);
+        response.put("studentCategory", category);
+        response.put("studentHomeState", profile.getHomeState());
+        response.put("eligibleCount", eligibleCount);
+        response.put("checkDocsCount", checkDocsCount);
+        response.put("totalEvaluated", evaluated.size());
+        response.put("results", evaluated);
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/colleges")
     public List<College> getColleges(
             @RequestParam(required = false) String city,
@@ -94,6 +197,7 @@ public class NavigatorController {
         ownershipGuard.verifyStudentAccess(studentId);
         StudentProfile profile = profileRepository.findByStudentId(studentId).orElse(new StudentProfile());
         int studentBudget = profile.getAnnualBudgetInr() != null ? profile.getAnnualBudgetInr() : 50000;
+        Integer familyIncome = profile.getAnnualFamilyIncomeInr();
 
         List<Map<String, Object>> collegeEvaluations = new ArrayList<>();
         for (College c : collegeRepository.findAll()) {
@@ -102,6 +206,16 @@ public class NavigatorController {
             int other = c.getOtherAnnualFeeInr() != null ? c.getOtherAnnualFeeInr() : 0;
             int totalAnnual = tuition + hostel + other;
             int gap = totalAnnual - studentBudget;
+
+            String rec;
+            if (gap <= 0) {
+                rec = "Fits within your annual family budget.";
+            } else if (familyIncome != null && familyIncome <= 200000) {
+                rec = "Exceeds out-of-pocket budget by ₹" + gap + "/yr, but your family income (₹"
+                        + String.format("%,d", familyIncome) + "/yr) qualifies for State Fee Reimbursement (Telangana ePASS / NSP) to cover tuition.";
+            } else {
+                rec = "Exceeds budget by ₹" + gap + "/yr. Explore merit scholarships, central portals (NSP/AICTE), or Government institution alternatives.";
+            }
 
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("collegeId", c.getId());
@@ -116,14 +230,13 @@ public class NavigatorController {
             row.put("withinBudget", gap <= 0);
             row.put("financialGap", Math.max(0, gap));
             row.put("feeIsEstimated", c.getFeeIsEstimated());
-            row.put("recommendation", gap <= 0
-                    ? "Fits within your annual family budget."
-                    : "Exceeds budget by ₹" + gap + "/yr. Explore state fee reimbursement (e.g., Telangana ePASS / NSP) or Government institution alternatives.");
+            row.put("recommendation", rec);
             collegeEvaluations.add(row);
         }
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("studentAnnualBudgetInr", studentBudget);
+        response.put("studentAnnualFamilyIncomeInr", familyIncome);
         response.put("includeHostel", includeHostel);
         response.put("evaluations", collegeEvaluations);
         response.put("matchingSchemesCount", schemeRepository.count());

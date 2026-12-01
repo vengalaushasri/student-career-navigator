@@ -30,6 +30,11 @@ public class StudentProfile {
     @Column(length = 500)
     private String preferredSubjects;
 
+    @Column(length = 500)
+    private String targetCompetitiveExams;
+
+    private String workStyleStrength;
+
     @Column(length = 1000)
     private String interestsAndPassions;
 
@@ -39,6 +44,9 @@ public class StudentProfile {
     private String careerGoalType;
     private String homeState;
     private String preferredCity;
+
+    @Min(value = 0, message = "Annual family income cannot be negative")
+    private Integer annualFamilyIncomeInr;
 
     @Min(value = 0, message = "Annual budget cannot be negative")
     private Integer annualBudgetInr;
@@ -76,6 +84,12 @@ public class StudentProfile {
     public String getPreferredSubjects() { return preferredSubjects; }
     public void setPreferredSubjects(String preferredSubjects) { this.preferredSubjects = preferredSubjects; }
 
+    public String getTargetCompetitiveExams() { return targetCompetitiveExams; }
+    public void setTargetCompetitiveExams(String targetCompetitiveExams) { this.targetCompetitiveExams = targetCompetitiveExams; }
+
+    public String getWorkStyleStrength() { return workStyleStrength; }
+    public void setWorkStyleStrength(String workStyleStrength) { this.workStyleStrength = workStyleStrength; }
+
     public String getInterestsAndPassions() { return interestsAndPassions; }
     public void setInterestsAndPassions(String interestsAndPassions) { this.interestsAndPassions = interestsAndPassions; }
 
@@ -90,6 +104,9 @@ public class StudentProfile {
 
     public String getPreferredCity() { return preferredCity; }
     public void setPreferredCity(String preferredCity) { this.preferredCity = preferredCity; }
+
+    public Integer getAnnualFamilyIncomeInr() { return annualFamilyIncomeInr; }
+    public void setAnnualFamilyIncomeInr(Integer annualFamilyIncomeInr) { this.annualFamilyIncomeInr = annualFamilyIncomeInr; }
 
     public Integer getAnnualBudgetInr() { return annualBudgetInr; }
     public void setAnnualBudgetInr(Integer annualBudgetInr) { this.annualBudgetInr = annualBudgetInr; }

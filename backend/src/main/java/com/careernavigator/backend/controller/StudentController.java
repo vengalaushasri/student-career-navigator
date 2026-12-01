@@ -151,11 +151,14 @@ public class StudentController {
         profile.setAcademicScore(updated.getAcademicScore());
         profile.setStream(updated.getStream());
         profile.setPreferredSubjects(updated.getPreferredSubjects());
+        profile.setTargetCompetitiveExams(updated.getTargetCompetitiveExams());
+        profile.setWorkStyleStrength(updated.getWorkStyleStrength());
         profile.setInterestsAndPassions(updated.getInterestsAndPassions());
         profile.setPreferredDomains(updated.getPreferredDomains());
         profile.setCareerGoalType(updated.getCareerGoalType());
         profile.setHomeState(updated.getHomeState());
         profile.setPreferredCity(updated.getPreferredCity());
+        profile.setAnnualFamilyIncomeInr(updated.getAnnualFamilyIncomeInr());
         profile.setAnnualBudgetInr(updated.getAnnualBudgetInr());
         profile.setWillingToRelocate(updated.getWillingToRelocate());
         profile.setLearningMode(updated.getLearningMode());

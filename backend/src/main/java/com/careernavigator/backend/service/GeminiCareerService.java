@@ -109,10 +109,13 @@ public class GeminiCareerService {
 
     private List<GovernmentScheme> filterRelevantSchemes(StudentProfile profile) {
         String state = profile.getHomeState();
+        Integer income = profile.getAnnualFamilyIncomeInr();
         return schemeRepository.findAll().stream()
                 .filter(s -> state == null || state.isBlank()
                         || "ALL".equalsIgnoreCase(s.getApplicableState())
                         || s.getApplicableState().toLowerCase().contains(state.toLowerCase()))
+                .filter(s -> income == null || s.getMaxFamilyIncomeInr() == null
+                        || income <= s.getMaxFamilyIncomeInr())
                 .limit(8)
                 .collect(Collectors.toList());
     }
@@ -141,7 +144,8 @@ public class GeminiCareerService {
 
         String schemeCatalog = schemes.isEmpty() ? "None loaded" : schemes.stream()
                 .map(s -> "- " + s.getName() + " [" + s.getLevel() + " / " + s.getApplicableState()
-                        + "] | Benefit: " + s.getFinancialBenefit() + " | Portal: " + s.getOfficialWebsite())
+                        + "] | Max Income: " + (s.getMaxFamilyIncomeInr() != null ? "₹" + s.getMaxFamilyIncomeInr() : "N/A")
+                        + " | Benefit: " + s.getFinancialBenefit() + " | Portal: " + s.getOfficialWebsite())
                 .collect(Collectors.joining("\n"));
 
         String collegeCatalog = colleges.isEmpty() ? "None loaded" : colleges.stream()
@@ -161,11 +165,14 @@ public class GeminiCareerService {
                 - Stream: %s
                 - Academic Score: %s
                 - Preferred Subjects: %s
+                - Target Competitive Exams: %s
+                - Work Style & Core Strength: %s
                 - Interests & Passions: %s
                 - Preferred Domains: %s
                 - Primary Goal: %s
                 - Home State / Preferred City: %s / %s
-                - Annual Family Education Budget (INR): %s
+                - Annual Family Income (INR, for Scholarship Eligibility): %s
+                - Annual Family Education Fee Budget (INR): %s
                 - Social Category: %s
                 - Willing to Relocate: %s
                 - Learning Mode: %s
@@ -182,29 +189,30 @@ public class GeminiCareerService {
 
                 Return JSON with this exact structure:
                 {
-                  "studentSummary": "2-sentence empathetic summary of student strengths, constraints, and goal",
+                  "studentSummary": "2-sentence empathetic summary of student strengths, exam track, constraints, and goal",
                   "recommendations": [
                     {
                       "careerTitle": "string",
                       "matchScore": 85,
-                      "whySuitable": "clear explanation connecting interests, skills, and budget",
+                      "whySuitable": "clear explanation connecting interests, work-style strength, skills, and budget",
                       "qualificationsRequired": "e.g., B.Tech CSE / BCA / Diploma + Portfolio",
                       "salaryRangeIndia": "e.g., ₹4.5 - ₹8 LPA (Fresher, Hyderabad/Bengaluru), ₹14 - ₹25 LPA (5+ yrs)",
                       "industryDemand": "High / Growing - brief reason",
                       "keySkillsNeeded": ["skill1", "skill2", "skill3"],
                       "advantages": ["pro 1", "pro 2"],
                       "disadvantages": ["con 1", "con 2"],
-                      "budgetFitNote": "reference matching verified schemes or colleges from the database above to fit the student's ₹ annual budget"
+                      "budgetFitNote": "reference matching verified schemes or colleges from the database above to fit the student's ₹ annual budget and family income"
                     }
                   ]
                 }
                 Provide 4 diverse, realistic career recommendations tailored to the student's profile.
                 """.formatted(
                 student.getName(), p.getAge(), p.getCurrentQualification(), p.getStream(),
-                p.getAcademicScore(), p.getPreferredSubjects(), p.getInterestsAndPassions(),
+                p.getAcademicScore(), p.getPreferredSubjects(), p.getTargetCompetitiveExams(),
+                p.getWorkStyleStrength(), p.getInterestsAndPassions(),
                 p.getPreferredDomains(), p.getCareerGoalType(), p.getHomeState(),
-                p.getPreferredCity(), p.getAnnualBudgetInr(), p.getSocialCategory(),
-                p.getWillingToRelocate(), p.getLearningMode(),
+                p.getPreferredCity(), p.getAnnualFamilyIncomeInr(), p.getAnnualBudgetInr(),
+                p.getSocialCategory(), p.getWillingToRelocate(), p.getLearningMode(),
                 existingSkills.isEmpty() ? "None listed yet" : existingSkills,
                 catalog, schemeCatalog, collegeCatalog
         );
@@ -240,7 +248,7 @@ public class GeminiCareerService {
             item.put("disadvantages", List.of("Requires continuous upskilling and hands-on portfolio projects"));
             item.put("budgetFitNote", profile.getAnnualBudgetInr() != null
                     ? "Fits within ₹" + profile.getAnnualBudgetInr() + "/yr via Government/State colleges or schemes like " + topSchemeHint + "."
-                    : "Enter your annual family budget in the Profile tab to match schemes such as " + topSchemeHint + ".");
+                    : "Enter your annual family income & budget in the Profile tab to match schemes such as " + topSchemeHint + ".");
             recs.add(item);
         }
 
