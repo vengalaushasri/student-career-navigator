@@ -323,15 +323,15 @@ public class GeminiCareerService {
                     .path("text").asString();
 
             Map<String, Object> parsed = objectMapper.readValue(jsonText, Map.class);
-            List> rawSteps = (List>) parsed.get("steps");
+            var rawSteps = (java.util.List) parsed.get("steps");
             if (rawSteps == null || rawSteps.isEmpty()) {
                 return Collections.emptyList();
             }
 
             List<com.careernavigator.backend.model.RoadmapStep> result = new ArrayList<>();
             int idx = 1;
-            for (Map<String, Object> item : rawSteps) {
-                com.careernavigator.backend.model.RoadmapStep step = new com.careernavigator.backend.model.RoadmapStep();
+            for (Object obj : rawSteps) {
+                var item = (Map) obj; com.careernavigator.backend.model.RoadmapStep step = new com.careernavigator.backend.model.RoadmapStep();
                 step.setStudent(student);
                 step.setTargetCareer(targetCareer);
                 step.setStepOrder(idx);
