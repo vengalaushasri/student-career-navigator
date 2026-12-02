@@ -260,4 +260,94 @@ public class GeminiCareerService {
         result.put("recommendations", recs);
         return result;
     }
+
+    @SuppressWarnings("unchecked")
+    public List<com.careernavigator.backend.model.RoadmapStep> generateAiRoadmapSteps(
+            Student student, String targetCareer) {
+        if (geminiApiKey == null || geminiApiKey.isBlank() || "your_gemini_api_key".equals(geminiApiKey)) {
+            return Collections.emptyList();
+        }
+
+        try {
+            StudentProfile p = profileRepository.findByStudentId(student.getId()).orElse(new StudentProfile());
+            String existingSkills = student.getSkills().stream()
+                    .map(Skill::getName)
+                    .collect(Collectors.joining(", "));
+
+            String prompt = """
+                    You are an expert Indian Career & Technical Mentor.
+                    Create a practical 4-phase learning roadmap for the target career: "%s".
+                    Student Qualification: %s | Stream: %s | Existing Skills: %s | Annual Budget: INR %s.
+                    Use free official Indian/open resources (NPTEL, SWAYAM, Skill India Digital, MDN, official docs).
+                    Return ONLY valid JSON matching this exact schema:
+                    {
+                      "steps": [
+                        {
+                          "stepOrder": 1,
+                          "phaseTitle": "Phase 1: Foundation Title",
+                          "description": "2-sentence actionable learning focus",
+                          "estimatedDuration": "4 Weeks",
+                          "freeResourceTitle": "NPTEL / SWAYAM / Official Course Name",
+                          "freeResourceUrl": "https://nptel.ac.in",
+                          "practicalProject": "Concrete hands-on project idea"
+                        }
+                      ]
+                    }
+                    """.formatted(
+                    targetCareer,
+                    p.getCurrentQualification() != null ? p.getCurrentQualification() : "Undergraduate / 10+2",
+                    p.getStream() != null ? p.getStream() : "General",
+                    existingSkills.isEmpty() ? "Beginner" : existingSkills,
+                    p.getAnnualBudgetInr() != null ? p.getAnnualBudgetInr() : 50000
+            );
+
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/"
+                    + geminiModel + ":generateContent";
+
+            Map<String, Object> requestBody = Map.of(
+                    "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+                    "generationConfig", Map.of("responseMimeType", "application/json")
+            );
+
+            String responseBody = restClient.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("x-goog-api-key", geminiApiKey)
+                    .body(requestBody)
+                    .retrieve()
+                    .body(String.class);
+
+            JsonNode root = objectMapper.readTree(responseBody);
+            String jsonText = root.path("candidates").get(0)
+                    .path("content").path("parts").get(0)
+                    .path("text").asString();
+
+            Map<String, Object> parsed = objectMapper.readValue(jsonText, Map.class);
+            List> rawSteps = (List>) parsed.get("steps");
+            if (rawSteps == null || rawSteps.isEmpty()) {
+                return Collections.emptyList();
+            }
+
+            List<com.careernavigator.backend.model.RoadmapStep> result = new ArrayList<>();
+            int idx = 1;
+            for (Map<String, Object> item : rawSteps) {
+                com.careernavigator.backend.model.RoadmapStep step = new com.careernavigator.backend.model.RoadmapStep();
+                step.setStudent(student);
+                step.setTargetCareer(targetCareer);
+                step.setStepOrder(idx);
+                step.setPhaseTitle(String.valueOf(item.getOrDefault("phaseTitle", "Phase " + idx)));
+                step.setDescription(String.valueOf(item.getOrDefault("description", "")));
+                step.setEstimatedDuration(String.valueOf(item.getOrDefault("estimatedDuration", "4 Weeks")));
+                step.setFreeResourceTitle(String.valueOf(item.getOrDefault("freeResourceTitle", "NPTEL Online Courses")));
+                step.setFreeResourceUrl(String.valueOf(item.getOrDefault("freeResourceUrl", "https://nptel.ac.in")));
+                step.setPracticalProject(String.valueOf(item.getOrDefault("practicalProject", "Capstone Portfolio Project")));
+                step.setStatus(idx == 1 ? "IN_PROGRESS" : "NOT_STARTED");
+                result.add(step);
+                idx++;
+            }
+            return result;
+        } catch (Exception ex) {
+            return Collections.emptyList();
+        }
+    }
 }

@@ -14,7 +14,23 @@ export default function ParentSummaryView({ student, profile, budgetData, scheme
             PARENT & FAMILY DECISION SUMMARY
           </span>
           <h3 style={{ margin: "8px 0 0", color: "#0f172a" }}>Education & Financial Overview for {student.name}</h3>
-        </div>
+                </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          style={{
+            padding: "9px 16px",
+            borderRadius: 8,
+            border: "none",
+            background: "#0f172a",
+            color: "#fff",
+            fontWeight: 600,
+            fontSize: 13,
+            cursor: "pointer",
+          }}
+        >
+          Print / Save PDF Report
+        </button>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14, marginTop: 16 }}>

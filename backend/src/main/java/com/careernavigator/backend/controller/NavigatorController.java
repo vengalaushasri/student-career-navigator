@@ -3,6 +3,7 @@ package com.careernavigator.backend.controller;
 import com.careernavigator.backend.model.*;
 import com.careernavigator.backend.repository.*;
 import com.careernavigator.backend.security.OwnershipGuard;
+import com.careernavigator.backend.service.GeminiCareerService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,7 @@ public class NavigatorController {
     private final StudentRepository studentRepository;
     private final StudentProfileRepository profileRepository;
     private final OwnershipGuard ownershipGuard;
+    private final GeminiCareerService geminiCareerService;
 
     public NavigatorController(
             EducationPathwayRepository pathwayRepository,
@@ -31,7 +33,8 @@ public class NavigatorController {
             RoadmapStepRepository roadmapRepository,
             StudentRepository studentRepository,
             StudentProfileRepository profileRepository,
-            OwnershipGuard ownershipGuard) {
+            OwnershipGuard ownershipGuard,
+            GeminiCareerService geminiCareerService) {
         this.pathwayRepository = pathwayRepository;
         this.schemeRepository = schemeRepository;
         this.collegeRepository = collegeRepository;
@@ -40,6 +43,7 @@ public class NavigatorController {
         this.studentRepository = studentRepository;
         this.profileRepository = profileRepository;
         this.ownershipGuard = ownershipGuard;
+        this.geminiCareerService = geminiCareerService;
     }
 
     @GetMapping("/pathways")
@@ -260,7 +264,10 @@ public class NavigatorController {
 
         roadmapRepository.deleteByStudentId(studentId);
 
-        List<RoadmapStep> steps = buildTemplateRoadmap(student, career);
+        List<RoadmapStep> steps = geminiCareerService.generateAiRoadmapSteps(student, career);
+        if (steps.isEmpty()) {
+            steps = buildTemplateRoadmap(student, career);
+        }
         return roadmapRepository.saveAll(steps);
     }
 
